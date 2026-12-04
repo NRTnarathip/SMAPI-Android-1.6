@@ -17,6 +17,8 @@ Fork ของ [Pathoschild/SMAPI](https://github.com/Pathoschild/SMAPI) ที�
 - ห้าม commit/push เว้นแต่ผู้ใช้สั่ง
 - ห้ามลบ/ล้างข้อมูลบนเครื่อง (`pm clear`, `rm -rf Mods`, `rm -rf Saves`) เว้นแต่สั่งชัดเจน
 - เกมที่ทดสอบต้องเป็น Stardew Valley จาก Play Store (launcher ตรวจอยู่แล้ว)
+- **ทุกโค้ดที่แก้ต้อง merge-friendly** — ต้องทำให้ `git merge <upstream-tag>` ครั้งต่อไป conflict น้อยที่สุด
+  และ patch/update รุ่นถัดไปอัปเดตได้ (รายละเอียดใน § กฎ merge-friendly ด้านล่าง)
 
 ## โครงสร้างที่ต้องรู้
 
@@ -35,6 +37,32 @@ Fork ของ [Pathoschild/SMAPI](https://github.com/Pathoschild/SMAPI) ที�
 `#if SMAPI_FOR_ANDROID` หรือไฟล์ `partial class` ชื่อ `*.Android.cs`
 (`Constants.Android.cs`, `Monitor.Android.cs`, `SCore.Android.cs`, `ModContentManager.Android.cs`)
 — อย่าแก้ไฟล์ upstream ตรง ๆ ถ้าเลี่ยงได้ เพื่อให้ merge รุ่นถัดไปไม่ conflict
+
+## กฎ merge-friendly (สำคัญ — ใช้ทุกครั้งที่แก้โค้ด)
+
+เป้าหมาย: `git merge <upstream-tag>` ครั้งต่อไปต้องมี conflict น้อยที่สุด และ patch รุ่นถัดไป
+อัปเดตทับได้ง่าย ถ้าโค้ดที่เขียนทำให้ merge ยากขึ้น ให้ถือว่ายังไม่เสร็จ
+
+1. **สร้างไฟล์ใหม่ก่อนแก้ไฟล์ upstream**
+   - ฟีเจอร์/override ใหม่ → `partial class` ใน `*.Android.cs` หรือ helper ใน `src/SMAPI/Mobile/`
+   - เพิ่ม member ใหม่ใน `partial` ไม่ต้องแตะไฟล์ upstream เลย
+2. **ถ้าจำเป็นต้องแตะไฟล์ upstream จริง ๆ**
+   - ครอบด้วย `#if SMAPI_FOR_ANDROID` ให้เล็กที่สุด
+   - ใส่ comment `// Android: <เหตุผล>` บรรทัดเดียว
+   - เป็น hook/if-block 1–3 บรรทัด ไม่ rewrite ทั้ง method
+   - อย่าเปลี่ยน signature เดิม; เพิ่ม overload/method ใหม่ถ้าต้องรองรับ Android
+3. **ห้าม** reformat, reorder, แก้ whitespace, ลบ/เรียง `using` ในไฟล์ upstream — สร้าง conflict ฟรี
+4. **ห้าม** แก้ behavior กลางแบบไม่มี guard; เปลี่ยนผ่าน `#if`, partial, หรือ hook เท่านั้น
+5. **ไฟล์ใหม่** ต้อง compile ทั้ง build ปกติ; ถ้า Android-only ให้ครอบ `#if SMAPI_FOR_ANDROID`
+6. **ห้าม** syntax ที่ compiler รุ่นนี้ไม่รองรับ เช่น `field` keyword (C#14) กับ SDK 9
+7. **ห้าม** commit build output/binary ที่ generate ขึ้น: `bin/`, `obj/`,
+   `src/DependenciesDll/smapi-internal/` (build ด้วย `-p:CopyToGameFolder=false`)
+8. **ก่อน commit ตรวจ 3 อย่าง**
+   - `git diff <upstream-tag> -- <ไฟล์ที่แก้>` มีเฉพาะส่วนที่จำเป็นจริง
+   - ไฟล์ upstream ที่แตะมี delta น้อย (เกิน ~10 บรรทัดให้ย้ายไปไฟล์ Android แทน)
+   - เพิ่มไฟล์ `*.Android.cs` ใหม่แล้ว อัปเดตรายการใน § นี้
+9. **ทดสอบ merge ได้** ด้วย `git merge-tree --write-tree --name-only HEAD <upstream-tag>`
+   ก่อนส่งงาน — ถ้ามี conflict ใหม่ที่เราเป็นคนก่อ ให้แก้โครงสร้างโค้ดแทนการฝืน patch
 
 ---
 
@@ -270,6 +298,8 @@ git merge <version>         # เช่น 4.5.2
 - [ ] `ErrorLogs/SMAPI-latest.txt` ไม่มี exception ใหม่ที่เกิดจาก SMAPI
 - [ ] mod ยังโหลด (log มี `Loaded N mods`) และถ้าเกี่ยว GMCM ต้องมี GMCM ≥ 1.9.6
 - [ ] ถ้าเป็นงาน UI/launcher: มี screenshot ยืนยัน
+- [ ] merge-friendly: การแก้อยู่ใน `*.Android.cs`/guard, comment `// Android:`, ไม่มี binary หลุด,
+      `git merge-tree` กับ upstream tag ไม่สร้าง conflict ใหม่
 
 ## Known pitfalls
 
