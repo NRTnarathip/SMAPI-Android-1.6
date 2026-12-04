@@ -5,9 +5,7 @@ SMAPI.Toolkit.CoreInterfaces.dll
 Pintail.dll
 Pathoschild.Http.Client.dll
 Markdig.dll
-System.CodeDom.dll
 DeepCloner.dll
-System.Management.dll
 System.Net.Http.Formatting.dll
 TMXTile.dll
 VdfConverter.dll

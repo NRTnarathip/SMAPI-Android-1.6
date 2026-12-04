@@ -13,7 +13,7 @@ internal static partial class EarlyConstants
     internal const string AndroidFixBugVersionCode = "5";
 
     /// <summary>The SMAPI version reported to Android users, e.g. "4.5.2.5".</summary>
-    internal const string RawApiVersionForAndroid = "4.5.2." + EarlyConstants.AndroidFixBugVersionCode;
+    internal const string RawApiVersionForAndroid = EarlyConstants.RawApiVersion + "." + EarlyConstants.AndroidFixBugVersionCode;
 }
 
 public static partial class Constants

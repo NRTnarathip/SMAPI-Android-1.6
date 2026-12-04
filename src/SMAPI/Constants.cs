@@ -55,7 +55,7 @@ internal static partial class EarlyConstants
     internal static int? LogScreenId { get; set; }
 
     /// <summary>SMAPI's current raw semantic version.</summary>
-    internal static string RawApiVersion = "4.5.2";
+    internal const string RawApiVersion = "4.5.2";
 }
 
 /// <summary>Contains SMAPI's constants and assumptions.</summary>
