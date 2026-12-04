@@ -313,4 +313,5 @@ git merge <version>         # เช่น 4.5.2
 - `../SMAPI-Android-Launcher/Launcher/AGENTS.md` — build/install/ตรวจ UI launcher
 - `../SMAPI-Android-Launcher/Launcher/docs/adb-command-bridge.md` — Adb Bridge commands ทั้งหมด
 - `../SMAPI-Android-Launcher/Launcher/docs/building.md` — build prerequisites, assembly store
+- `docs/android-mobile-audit.md` — backlog/audit ของ `src/SMAPI/Mobile/*` (P0/P1/P2 + test plan)
 - `docs/release-notes.md` — upstream changes; `docs/technical/smapi.md` — build/technical docs
