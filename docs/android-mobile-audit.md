@@ -37,11 +37,18 @@ dotnet build src/SMAPI/SMAPI.csproj -c "Android Release" -p:Platform=ARM64 `
 
 ## P0 — บั๊กจริง / เสี่ยงข้อมูลหาย / กินเครื่อง
 
-- [ ] **`MobileConsoleTool.cs` busy-wait + lock ผิด**
-  - `ReadLine()` ใช้ `while (string.IsNullOrEmpty(CurrentLine)) { }` → console input thread หมุน 100% CPU
-  - `lock (_currentLine)` ล็อกบน string ที่ถูก reassign → ไม่กัน race
-  - แก้: ใช้ `BlockingCollection<string>` หรือ `SemaphoreSlim` + lock object แยก; `ReadLine` ต้องบล็อกจริง ไม่ spin
-  - test: เปิดเกมทิ้งไว้ 1–2 นาที, ดู `adb shell top` ว่า process ไม่กิน core ค้าง
+- [x] **`MobileConsoleTool.cs` busy-wait + lock ผิด** — แก้แล้ว (2026-12-05)
+  - เปลี่ยนเป็น `Channel<string>` แบบ bounded(1) DropOldest: `WriteLine` = `TryWrite`, `ReadLine` = `ReadAsync` (block 0% CPU)
+  - วัดก่อนแก้: thread console = 59.57 CPU-sec/60s (~99.3% ของ 1 คอร์, วิ่งบน CPU7 @2.46GHz)
+  - วัดหลังแก้ (อยู่ในบ้านเหมือนกัน): ไม่มี thread ใด ~100%, process รวม 42.94 CPU-sec/60s (~71.6% ของ 1 คอร์)
+  - คาดว่าประหยัด ~1 คอร์ต่อเนื่อง; ยังไม่ได้วัด mAh ตรง ๆ เพราะเครื่องต่อ USB ชาร์จอยู่และ sysfs ถูกจำกัดสิทธิ์
+  - วัดจริงตอนถอด USB (หลังแก้, อยู่ในบ้าน, จอเปิด): Charge counter 2,959,011 → 2,900,886 µAh ใน 422s
+    = ~496 mAh/h (~2.1 W), อุณหภูมิ 35.2 → 33.0 °C
+  - A/B จริง (โค้ดเดิม vs ใหม่, อยู่ในบ้าน, ถอด USB, 7 นาทีเท่ากัน):
+    - โค้ดเดิม (busy-wait): 93.24 mAh / 422s = **~796 mAh/h** (~3.3 W), temp 33.0 → 34.5 °C
+    - โค้ดใหม่ (Channel): 60.04 mAh / 421s = **~514 mAh/h** (~2.1 W), temp 34.5 → 32.2 °C
+    - ต่างกัน **~282 mAh/h (~35%) ≈ 1.17 W ≈ 7.4% แบต/ชั่วโมง** และอุณหภูมิไม่เพิ่ม
+  - counter อัปเดตเป็นชุด ๆ ทุก ~1–2 นาที และตอนถอดมี calibration drop → ค่าประมาณ ±20%
 
 - [ ] **`MobileInputTool.cs` ทิ้ง `setDown`**
   - `OverrideButton(sButton, setDown)` เรียก `input.OverrideButton(sButton, true)` ตลอด
