@@ -11,13 +11,6 @@ namespace StardewModdingAPI.Toolkit.Framework.ModScanning;
 public class ModFolder
 {
     /*********
-    ** Fields
-    *********/
-    /// <summary>The backing field for <see cref="Directory"/>.</summary>
-    private DirectoryInfo? DirectoryImpl;
-
-
-    /*********
     ** Accessors
     *********/
     /// <summary>A suggested display name for the mod folder.</summary>
@@ -25,6 +18,9 @@ public class ModFolder
 
     /// <summary>The folder path containing the mod's manifest.json.</summary>
     public string DirectoryPath { get; }
+
+    /// <summary>The backing field for <see cref="Directory"/>.</summary>
+    private DirectoryInfo? DirectoryImpl;
 
     /// <summary>The folder containing the mod's manifest.json.</summary>
     [JsonIgnore]

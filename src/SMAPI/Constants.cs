@@ -3,9 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using Android.App;
-using HarmonyLib;
-using Microsoft.Xna.Framework;
 using Mono.Cecil;
 using StardewModdingAPI.Enums;
 using StardewModdingAPI.Framework;
@@ -18,7 +15,7 @@ namespace StardewModdingAPI;
 
 /// <summary>Contains constants that are accessed before the game itself has been loaded.</summary>
 /// <remarks>Most code should use <see cref="Constants"/> instead of this class directly.</remarks>
-internal static class EarlyConstants
+internal static partial class EarlyConstants
 {
     //
     // Note: this class *must not* depend on any external DLL beyond .NET Framework itself.
@@ -33,8 +30,6 @@ internal static class EarlyConstants
     /*********
     ** Accessors
     *********/
-    public static string ExternalFilesDir { get; } = Application.Context.GetExternalFilesDir(null).AbsolutePath;
-
     /// <summary>The path to the game folder.</summary>
     public static string GamePath { get; } = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location)!;
 
@@ -60,15 +55,11 @@ internal static class EarlyConstants
     internal static int? LogScreenId { get; set; }
 
     /// <summary>SMAPI's current raw semantic version.</summary>
-    internal const string RawApiVersion = "4.3.2";
-
-    /// <summary>Current version for android</summary>
-    internal const string AndroidFixBugVersionCode = "5";
-    internal const string RawApiVersionForAndroid = RawApiVersion + "." + AndroidFixBugVersionCode;
+    internal static string RawApiVersion = "4.5.2";
 }
 
 /// <summary>Contains SMAPI's constants and assumptions.</summary>
-public static class Constants
+public static partial class Constants
 {
     /*********
     ** Accessors
@@ -78,8 +69,6 @@ public static class Constants
     ****/
     /// <summary>SMAPI's current semantic version.</summary>
     public static ISemanticVersion ApiVersion { get; } = new Toolkit.SemanticVersion(EarlyConstants.RawApiVersion);
-
-    public static string ApiVersionForAndroid => EarlyConstants.RawApiVersionForAndroid;
 
     /// <summary>The minimum supported version of Stardew Valley.</summary>
     public static ISemanticVersion MinimumGameVersion { get; } = new GameVersion("1.6.14");
@@ -129,7 +118,7 @@ public static class Constants
 #if DEBUG
         true;
 #else
-            false;
+        false;
 #endif
 
     /// <summary>The URL of the SMAPI home page.</summary>
@@ -145,7 +134,7 @@ public static class Constants
     internal static string ApiUserConfigPath => Path.Combine(Constants.InternalFilesPath, "config.user.json");
 
     /// <summary>The file path for the per-mods-folder <see cref="ApiConfigPath"/> override file, which is applied over it.</summary>
-    internal static string ApiModGroupConfigPath => Path.Combine(ModsPath, "SMAPI-config.json");
+    internal static string ApiModGroupConfigPath => Path.Combine(Constants.ModsPath, "SMAPI-config.json");
 
     /// <summary>The file path for the SMAPI metadata file.</summary>
     internal static string ApiMetadataPath => Path.Combine(Constants.InternalFilesPath, "metadata.json");
