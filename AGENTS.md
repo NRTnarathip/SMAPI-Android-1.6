@@ -108,7 +108,7 @@ cd src/PackSMAPIZip/bin/Release/net8.0
   **ต้องรันจากโฟลเดอร์ output ของ PackSMAPIZip** (หรือใช้ shortcut `PackSMAPIZip BinOutput.lnk`)
 - ผลลัพธ์: `SMAPI-Android-4.5.2.5-(<buildCode>).zip` ในโฟลเดอร์เดียวกัน
 - เวอร์ชัน Android มาจาก `EarlyConstants.RawApiVersionForAndroid` ใน `src/SMAPI/Constants.Android.cs`
-  (`"4.5.2." + AndroidFixBugVersionCode`) — bump มือเมื่ออัปเวอร์ชัน
+  (`RawApiVersion` + `AndroidPatchNumber`) — bump `AndroidPatchNumber` มือเมื่อออกรุ่นแก้บั๊ก Android
 
 ---
 
