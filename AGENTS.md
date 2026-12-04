@@ -78,9 +78,10 @@ dotnet build src/SMAPI/SMAPI.csproj -t:Compile `
 ```
 
 - เกณฑ์ผ่าน: `0 Error(s)`
-- `-t:Compile` ไม่รัน post-build (ไม่ต้องมี adb/เครื่องต่อ)
+- `-t:Compile` เร็วที่สุดและไม่แตะเครื่อง (ใช้เช็กโค้ด)
 - `-p:CopyToGameFolder=false` กัน MSBuild copy DLL ที่เพิ่ง build ทับ `src/DependenciesDll/smapi-internal/`
 - ถ้าใช้ Git Bash ให้เปลี่ยน `$PWD\src\DependenciesDll` เป็น `"$(pwd)/src/DependenciesDll"`
+- build **ไม่ deploy ลงเครื่อง** — แยกขั้นตอน deploy/test ไปใช้ Skill ด้านล่าง
 
 ### Build เต็ม (ได้ DLL พร้อม push)
 
@@ -94,9 +95,7 @@ dotnet build src/SMAPI/SMAPI.csproj `
 - `-p:CopyToGameFolder=false` จำเป็น: ถ้าไม่ใส่ `deploy-local-smapi.targets` จะ copy
   `SMAPI.Toolkit*.dll` ที่เพิ่ง build ทับไฟล์ใน `src/DependenciesDll/smapi-internal/` (ทำให้ git dirty)
 - Output: `src/SMAPI/bin/Arm64/Android Release/StardewModdingAPI.dll`
-- Post-build (`src/SMAPI/post-build.cmd`) จะ force-stop launcher, push DLL และ start launcher
-  ด้วย `--ez IsClickStartGame true` — ถ้าไม่มีเครื่องต่อจะ error ที่ step นี้ **ไม่ใช่ compile error**
-  (ใช้ `-t:Compile` เมื่อไม่ต้องการ deploy)
+- ไม่มี post-build deploy แล้ว: build ต้องไม่พึ่งเครื่อง/adb. การติดตั้ง+ทดสอบอยู่ใน § Skill ถัดไป
 
 ### Pack zip สำหรับแจก/ติดตั้งผ่าน launcher
 
@@ -113,39 +112,44 @@ cd src/PackSMAPIZip/bin/Release/net8.0
 
 ---
 
-## Skill: อัปโหลด SMAPI ไปทดสอบบนเครื่อง
+## Skill: Deploy + test บนเครื่อง (ลำดับมาตรฐาน)
 
-DLL ที่ launcher โหลดจริงคือไฟล์เดียวใน:
+Build กับ deploy แยกกัน — build ต้องไม่พึ่งเครื่อง/adb
+ทุกครั้งที่ทดสอบให้ทำ 4 ขั้นนี้ตามลำดับ ห้ามข้าม:
 
-```
-/storage/emulated/0/Android/data/abc.smapi.gameloader/files/Stardew Assemblies/StardewModdingAPI.dll
-```
-
-คำสั่ง (Git Bash — ใส่ `MSYS_NO_PATHCONV=1` และ quote path ที่มีช่องว่าง):
-
-```bash
-# 1) หยุดแอปก่อน กันไฟล์ถูกล็อก
-adb shell am force-stop abc.smapi.gameloader
-
-# 2) push DLL ที่เพิ่ง build
-MSYS_NO_PATHCONV=1 adb push \
-  "src/SMAPI/bin/Arm64/Android Release/StardewModdingAPI.dll" \
-  "/storage/emulated/0/Android/data/abc.smapi.gameloader/files/Stardew Assemblies/StardewModdingAPI.dll"
-```
+1. **Stop App** — ปิด launcher ก่อน กัน DLL ค้างใน process
+   ```
+   mobile_terminate_app { packageName: "abc.smapi.gameloader" }
+   # หรือ tool `Stop App`
+   ```
+2. **Push DLL** — คัดลอก DLL ที่ build แล้วลงเครื่อง
+   ```powershell
+   .\scripts\push-smapi.ps1                 # -Configuration, -Platform, -PackageName, -Adb
+   .\scripts\push-smapi.ps1 -StopApp        # ให้ script force-stop เอง
+   ```
+   (ถ้าไม่ใช้ script: `adb push "src/SMAPI/bin/Arm64/Android Release/StardewModdingAPI.dll" "/storage/emulated/0/Android/data/abc.smapi.gameloader/files/Stardew Assemblies/StardewModdingAPI.dll"` — Git Bash ต้องมี `MSYS_NO_PATHCONV=1` และ quote path)
+3. **Start App** — เปิด launcher
+   ```
+   Start App
+   # หรือ mobile_launch_app { packageName: "abc.smapi.gameloader" }
+   ```
+4. **Adb MCP Play Game** — กด Play Game ผ่าน Adb Bridge
+   ```
+   Play Game
+   # หรือ mobile_terminate/launch แล้ว broadcast ตาม § ถัดไป
+   ```
 
 ### ต้อง push อะไรบ้าง
 
 | เปลี่ยนอะไร | push |
 |---|---|
-| โค้ดใน `src/SMAPI/` | `StardewModdingAPI.dll` ไฟล์เดียวพอ |
+| โค้ดใน `src/SMAPI/` | `StardewModdingAPI.dll` ไฟล์เดียว (`push-smapi.ps1`) |
 | `src/SMAPI.Toolkit/` หรือ dependency ใหม่ | เพิ่ม `SMAPI.Toolkit.dll`, `SMAPI.Toolkit.CoreInterfaces.dll` หรือ DLL ที่เปลี่ยน |
 | `SMAPI.config.json` / i18n / blacklist | push ลง `Stardew Assemblies/smapi-internal/` (config ต้องชื่อ `config.json`; i18n อยู่ `smapi-internal/i18n/`) |
 | ไม่แน่ใจ / ทดสอบแบบ release | ใช้ zip จาก PackSMAPIZip แล้วติดตั้งผ่าน launcher (หรือแตก zip ลง `Stardew Assemblies/` โดยตัด root folder ออก) |
 
 รายการ DLL ทั้งหมดอยู่ที่ `src/PackSMAPIZip/dependencies.txt`
-
-หลัง push แล้ว **ต้อง launch แอปใหม่** (ดู Skill ถัดไป) อย่าลืมว่า DLL เก่าจะยังอยู่ใน process
-ถ้าไม่ force-stop ก่อน
+DLL ที่ launcher โหลดจริง: `/storage/emulated/0/Android/data/abc.smapi.gameloader/files/Stardew Assemblies/StardewModdingAPI.dll`
 
 ---
 
@@ -160,33 +164,18 @@ mobile_get_screen_size      # ต้องส่ง device ทุก call
 
 เครื่องทดสอบปัจจุบัน: POCO F3 (Android 13, arm64) — id ตัวอย่าง `2cd8cc45`
 
-### 2) รัน launcher
+### 2) ตรวจว่า launcher พร้อม
 
-**เมื่อจะทดสอบ SMAPI ให้เรียก tool `Start App` ก่อน แล้วเรียก Adb MCP `Play Game` ทันที**
-(อย่าเสียเวลาไล่ tap UI ถ้า tool มีให้ใช้):
-
-```
-Start App                  # tool ของ host/MCP ที่เปิดแอป abc.smapi.gameloader
-Adb MCP: Play Game        # Click Play Game ผ่าน Adb Bridge
-```
-
-ถ้า host ไม่มี tool ชื่อนี้ ให้ใช้ mobile-mcp แทน:
+หลัง Start App ให้เช็ก foreground ก่อนยิง Play Game:
 
 ```
-mobile_terminate_app { packageName: "abc.smapi.gameloader" }
-mobile_launch_app    { packageName: "abc.smapi.gameloader" }
-mobile_get_foreground_app
+mobile_get_foreground_app   # ต้องเป็น abc.smapi.gameloader / ...LauncherActivity
 ```
-
-ยืนยัน foreground เป็น `abc.smapi.gameloader` (activity `...LauncherActivity`)
 
 ### 3) Click Play Game ผ่าน Adb Bridge
 
 Adb Bridge คือ `McpDebugReceiver` ใน launcher (`Dev`/`DEBUG` build เท่านั้น)
-**ลำดับที่ต้องใช้: เรียก tool `Start App` → เรียก Adb MCP `Play Game` (Click Play Game)**
-ถ้า host มี MCP server `adb-bridge` พร้อม tool **Play Game** ให้เรียก tool นั้นเลย
-
-ถ้าไม่มี MCP นั้น ให้ใช้ broadcast ที่ documented ใน
+เรียก tool Adb MCP **Play Game**; ถ้า host ไม่มี MCP `adb-bridge` ให้ใช้ broadcast ที่ documented ใน
 `../SMAPI-Android-Launcher/Launcher/docs/adb-command-bridge.md`:
 
 ```bash
@@ -304,7 +293,8 @@ git merge <version>         # เช่น 4.5.2
 ## Known pitfalls
 
 - **`GamePath` auto-detect ล้ม** → ใส่ `-p:GamePath="$PWD\src\DependenciesDll"`
-- **post-build error `Activity class ... does not exist`** → launcher ยังไม่ติดตั้ง/ไม่มีเครื่อง; ไม่ใช่ compile error
+- **build แล้วไม่มีอะไรลงเครื่อง** → ถูกต้อง: deploy ต้องเรียก `scripts/push-smapi.ps1` + Start App/Play Game เอง
+- **`scripts/push-smapi.ps1` ฟ้อง no device** → ต่อ USB/เปิด adb ก่อน; ตรวจด้วย `adb devices`
 - **build เต็มแล้วไฟล์ถูก lock** → ปิด Visual Studio ก่อน หรือใช้ `-t:Compile`
 - **path มีช่องว่าง** (`Stardew Assemblies`) → quote และใช้ `MSYS_NO_PATHCONV=1` ใน Git Bash
 - **แก้ DLL แล้วพฤติกรรมไม่เปลี่ยน** → ยังไม่ force-stop/launch ใหม่
