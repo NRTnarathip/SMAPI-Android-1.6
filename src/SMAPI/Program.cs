@@ -62,7 +62,17 @@ internal class Program
         {
             string logMessage = $"SMAPI failed to initialize: {ex}";
             Console.WriteLine(logMessage);
-            IMonitor? monitor = SCore.Instance?.SMAPIMonitor;
+
+            // the monitor may not exist yet if SCore failed during construction; don't mask the original error
+            IMonitor? monitor = null;
+            try
+            {
+                monitor = SCore.Instance?.SMAPIMonitor;
+            }
+            catch
+            {
+                // ignore: original exception above is the real failure
+            }
             monitor?.Log(logMessage, LogLevel.Error);
 
             PressAnyKeyToExit(true);

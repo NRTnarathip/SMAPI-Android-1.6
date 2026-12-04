@@ -46,6 +46,10 @@ internal class ColorfulConsoleWriter : IConsoleWriter
     /// <param name="colorSchemes">The colors to use for text written to the SMAPI console.</param>
     public void SetColors(MonitorColorScheme colorSchemeId, Dictionary<MonitorColorScheme, Dictionary<ConsoleLogLevel, ConsoleColor>> colorSchemes)
     {
+        // Android has no colorable console; querying Console.BackgroundColor throws PlatformNotSupportedException.
+        if (this.Platform == Platform.Android)
+            colorSchemeId = MonitorColorScheme.None;
+
         if (colorSchemeId == MonitorColorScheme.None)
         {
             this.SupportsColor = false;
