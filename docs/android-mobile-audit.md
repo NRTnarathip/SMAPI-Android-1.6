@@ -13,6 +13,8 @@ Branch: `sync/4.5.2` (fork อยู่บน SMAPI 4.5.2 แล้ว)
 - แก้ error masking ใน `Program.Main`
 - แยกโค้ด Android เป็น `Constants.Android.cs`, `Monitor.Android.cs`, `SCore.Android.cs`, `ModContentManager.Android.cs`
 - แยก build ออกจาก deploy, เพิ่ม `scripts/push-smapi.ps1`, อัปเดต `AGENTS.md`
+- optimize audio cue loading: ย้าย OGG decode ออกจาก main thread → attach เหลือ ~0.02–0.45ms/cue
+  (ดู [android-audio-cue-loading.md](android-audio-cue-loading.md))
 - ทดสอบจริง: boot title screen, โหลดเซฟ, 3 mods + Thai content pack, 0 error
 
 ยังไม่ทดสอบ:
@@ -84,6 +86,9 @@ dotnet build src/SMAPI/SMAPI.csproj -c "Android Release" -p:Platform=ARM64 `
 - [ ] **`AndroidSModHooks.cs`**
   - `Queue<>` ใน `Register/Unregister` ไม่มี lock (คอมเมนต์บอก main-thread only แต่ไม่ enforce)
   - `StartTaskBackground` fire-and-forget; `#if false` debug block
+  - `queueTaskNeedToStartOnMainThread` เป็น `ConcurrentQueue` แล้ว → `AddTaskRunOnMainThread`
+    ถูกเรียกจาก background ได้ (audio cue loading ใช้อยู่ ดู [android-audio-cue-loading.md](android-audio-cue-loading.md))
+  - `Register/Unregister` ยังต้องเรียกจาก main thread เท่านั้น
   - แก้: `ConcurrentQueue` หรือ lock; ลบ dead code
   - test: register/unregister ขณะเกมรัน
 
