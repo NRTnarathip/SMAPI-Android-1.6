@@ -55,12 +55,12 @@ dotnet build src/SMAPI/SMAPI.csproj -c "Android Release" -p:Platform=ARM64 `
   - แก้: ส่ง `setDown` จริง + เช็ก `Game1.input as SInputState` เป็น null
   - test: virtual keyboard กด/ปล่อยปุ่มแล้วไม่ค้าง
 
-- [ ] **Emergency save ถูกปิด**
+- [x] **Emergency save ถูกปิด** — ตั้งใจปิด (by design, 2026-12-05)
   - `AndroidPatcher.Disable_checkForAndLoadEmergencySave` (ปิด `TitleMenu.checkForAndLoadEmergencySave`)
   - `DisableSaveBackup.Prefix_emergencyBackup` (ปิด `Game1.emergencyBackup`)
-  - ความเสี่ยง: เกม crash ระหว่างเซฟแล้วกู้ไม่ได้
-  - ต้องตัดสินใจ: เปิดคืน / จำกัดเฉพาะ Android ที่ crash จริง / ทำ fallback backup แทน
-  - test: จำลอง crash ตอนเซฟ (หรือตรวจ code path) แล้วดูว่ามี emergency save
+  - เหตุผล: emergency save มีบั๊ก UI และทำเซฟเสียหายเมื่อใช้ร่วมกับ mod ที่แก้เซฟ (save editor ฯลฯ)
+  - ไม่ต้องแก้: คงปิดไว้; จะเปิดคืนได้ก็ต่อเมื่อแก้บั๊ก UI/เซฟก่อน
+  - ความเสี่ยงที่รับไว้: เกม crash ระหว่างเซฟแล้วไม่มี emergency save
 
 - [ ] **`DisableSaveBackup.cs` ผูกกับ SpaceCore/FTM แบบไม่ชัดเจน**
   - `Init()` register `OnModLoaded` ของ SpaceCore + FarmTypeManager เท่านั้น
