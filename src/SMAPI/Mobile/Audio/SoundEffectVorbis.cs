@@ -77,7 +77,7 @@ public class SoundEffectVorbis : SoundEffect
         };
     }
 
-    /// <summary>Create the audio hardware backed effect from already decoded PCM. Must run on the main thread.</summary>
+    /// <summary>Create the native backed effect from already decoded PCM. Safe off the main thread: PlatformInitializePcm only allocates/copies the RtapSpring buffer and does not touch the audio engine.</summary>
     public static SoundEffectVorbis FromDecoded(DecodedVorbis decoded)
     {
         var sound_effect = AccessTools.CreateInstance<SoundEffectVorbis>();

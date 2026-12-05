@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -20,6 +21,13 @@ namespace StardewModdingAPI.Mobile.Audio;
 [HarmonyPatch]
 internal class CustomAudioCueModificationManager : AudioCueModificationManager
 {
+    /// <summary>
+    /// Android: some mods (e.g. Ridgeside Village) ship long music tracks with <c>StreamedVorbis: false</c>,
+    /// which forces a full PCM decode plus a native RtapSpring copy per track. Treat Music cues as
+    /// streamed like SVE does; set this to false to restore the mod's original flag.
+    /// </summary>
+    const bool ForceStreamNonStreamedMusicOnAndroid = true;
+
     public enum LoadStage
     {
         None,
@@ -58,17 +66,35 @@ internal class CustomAudioCueModificationManager : AudioCueModificationManager
             if (this.cueModificationData.Count == 0)
                 return;
 
+            int generation = Interlocked.Increment(ref this.loadGeneration);
+            Volatile.Write(ref this.registeredGeneration, generation);
+
             //starting
             this.loadStage = LoadStage.Loading;
-            AndroidModLoaderManager.StartLoggerToScreen();
+            if (!this.loggerToScreenActive)
+            {
+                this.loggerToScreenActive = true;
+                AndroidModLoaderManager.StartLoggerToScreen();
+            }
             AndroidGameLoopManager.RegisterOnGameUpdating(this.OnGameUpdating);
 
             this.totalCueCount = this.cueModificationData.Count;
             this.settledCueCount = 0;
             this.completionHandled = 0;
+            this.loadStopwatch = Stopwatch.StartNew();
             lock (this.settledKeys)
             {
                 this.settledKeys.Clear();
+            }
+
+            // Multiple AudioChanges keys can target the same cue Id. Apply only the last one, matching
+            // the previous in-order synchronous behaviour, and skip the duplicate decode/upload work.
+            Dictionary<string, string> lastKeyByCueId = new(StringComparer.Ordinal);
+            foreach (string key in this.cueModificationData.Keys)
+            {
+                string cue_id = this.cueModificationData[key].Id;
+                if (!string.IsNullOrEmpty(cue_id))
+                    lastKeyByCueId[cue_id] = key;
             }
 
             foreach (string key in this.cueModificationData.Keys)
@@ -78,7 +104,7 @@ internal class CustomAudioCueModificationManager : AudioCueModificationManager
 
                 // Decoding a (sometimes multi-minute) OGG is CPU and allocation heavy, so only do the
                 // cheap cue lookup on the main thread and let the thread pool decode the audio.
-                AndroidSModHooks.AddTaskRunOnMainThread(() => this.PrepareCue(key, displayName),
+                AndroidSModHooks.AddTaskRunOnMainThread(() => this.PrepareCue(key, displayName, generation, lastKeyByCueId),
                     $"Prepare CueModify key: {key}, filePath[0]: {item.FilePaths?.FirstOrDefault()}");
             }
         }
@@ -89,6 +115,9 @@ internal class CustomAudioCueModificationManager : AudioCueModificationManager
     }
     bool OnGameUpdating(GameTime time)
     {
+        if (Volatile.Read(ref this.registeredGeneration) != Volatile.Read(ref this.loadGeneration))
+            return false;
+
         if (Volatile.Read(ref this.settledCueCount) >= Volatile.Read(ref this.totalCueCount))
         {
             this.TryCompleteLoading();
@@ -98,13 +127,20 @@ internal class CustomAudioCueModificationManager : AudioCueModificationManager
         return true;
     }
 
+    int loadGeneration;
+    int registeredGeneration;
     int totalCueCount;
     int settledCueCount;
     int completionHandled;
+    Stopwatch? loadStopwatch;
+    bool loggerToScreenActive;
     readonly HashSet<string> settledKeys = new();
 
-    void Settle(string key)
+    void Settle(string key, int generation)
     {
+        if (generation != Volatile.Read(ref this.loadGeneration))
+            return;
+
         bool added;
         lock (this.settledKeys)
         {
@@ -122,8 +158,16 @@ internal class CustomAudioCueModificationManager : AudioCueModificationManager
             return;
 
         AndroidGameLoopManager.UnregisterOnGameUpdating(this.OnGameUpdating);
-        AndroidModLoaderManager.StopLoggerToScreen();
+        if (this.loggerToScreenActive)
+        {
+            this.loggerToScreenActive = false;
+            AndroidModLoaderManager.StopLoggerToScreen();
+        }
         this.loadStage = LoadStage.Loaded;
+
+        this.loadStopwatch?.Stop();
+        if (this.loadStopwatch is not null)
+            this.monitor.Log($"Audio cue loading finished: {this.totalCueCount} cues in {this.loadStopwatch.Elapsed.TotalMilliseconds:F1}ms", LogLevel.Trace);
     }
 
     ConcurrentDictionary<string, CueDefinition> cueLoadedDict = new();
@@ -132,6 +176,7 @@ internal class CustomAudioCueModificationManager : AudioCueModificationManager
     {
         public string Key = null!;
         public string DisplayName = null!;
+        public int Generation;
         public SoundBankWrapper SoundBankWrapper = null!;
         public CueDefinition Definition = null!;
         public int CategoryIndex;
@@ -148,7 +193,6 @@ internal class CustomAudioCueModificationManager : AudioCueModificationManager
         public string FilePath = null!;
         public bool IsVorbis;
         public bool StreamedVorbis;
-        public SoundEffectVorbis.DecodedVorbis? Decoded;
         public SoundEffect? Ready;
         public bool Failed;
         public Exception? Error;
@@ -157,15 +201,30 @@ internal class CustomAudioCueModificationManager : AudioCueModificationManager
     // Decoding is CPU bound; cap it so a handful of long tracks don't spike memory at once.
     static readonly SemaphoreSlim decodeGate = new(initialCount: 2);
 
+    // Reading OGG headers is cheap, so allow more of them in parallel than full PCM decodes.
+    static readonly SemaphoreSlim streamGate = new(initialCount: 6);
+
     /// <summary>Runs on the main thread: resolve the cue and schedule its file decoding off-thread.</summary>
-    void PrepareCue(string key, string displayName)
+    void PrepareCue(string key, string displayName, int generation, Dictionary<string, string> lastKeyByCueId)
     {
-        CueLoadContext ctx = null;
+        if (generation != Volatile.Read(ref this.loadGeneration))
+            return;
+
+        CueLoadContext? ctx = null;
         try
         {
             if (!this.cueModificationData.TryGetValue(key, out var modification_data))
             {
-                this.Settle(key);
+                this.Settle(key, generation);
+                return;
+            }
+
+            if (!string.IsNullOrEmpty(modification_data.Id)
+                && lastKeyByCueId.TryGetValue(modification_data.Id, out string? winner)
+                && winner != key)
+            {
+                // another key targets the same cue and is applied last
+                this.Settle(key, generation);
                 return;
             }
 
@@ -174,7 +233,7 @@ internal class CustomAudioCueModificationManager : AudioCueModificationManager
             if (sound_bank is null)
             {
                 this.monitor.Log($"Can't apply audio cue modification '{key}': sound bank isn't ready.", LogLevel.Warn);
-                this.Settle(key);
+                this.Settle(key, generation);
                 return;
             }
 
@@ -191,6 +250,7 @@ internal class CustomAudioCueModificationManager : AudioCueModificationManager
             {
                 Key = key,
                 DisplayName = displayName,
+                Generation = generation,
                 SoundBankWrapper = sound_bank_wrapper,
                 Definition = cue_definition,
                 CategoryIndex = category_index,
@@ -221,7 +281,9 @@ internal class CustomAudioCueModificationManager : AudioCueModificationManager
                     {
                         FilePath = file_path,
                         IsVorbis = is_vorbis,
-                        StreamedVorbis = is_vorbis && modification_data.StreamedVorbis,
+                        StreamedVorbis = is_vorbis
+                            && (modification_data.StreamedVorbis
+                                || (ForceStreamNonStreamedMusicOnAndroid && IsMusicCategory(modification_data.Category))),
                     });
                 }
             }
@@ -246,32 +308,61 @@ internal class CustomAudioCueModificationManager : AudioCueModificationManager
         catch (Exception ex)
         {
             this.monitor.Log(ex.GetLogSummary(), LogLevel.Error);
-            this.Settle(ctx?.Key ?? key);
+            this.Settle(ctx?.Key ?? key, generation);
         }
     }
+
+    static bool IsMusicCategory(string? category)
+        => category is not null && category.Equals("Music", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Runs on the thread pool: decode one file into memory, without touching the audio hardware.</summary>
     async Task DecodeSlotAsync(CueLoadContext ctx, CueFileSlot slot)
     {
         try
         {
-            await decodeGate.WaitAsync().ConfigureAwait(false);
+            if (ctx.Generation != Volatile.Read(ref this.loadGeneration))
+                return;
+
+            SemaphoreSlim? gate = slot.StreamedVorbis ? streamGate : (slot.IsVorbis ? decodeGate : null);
+            if (gate is null)
+            {
+                // .wav and other formats need the audio engine, so create them on the main thread
+                return;
+            }
+
+            await gate.WaitAsync().ConfigureAwait(false);
             try
             {
+                if (ctx.Generation != Volatile.Read(ref this.loadGeneration))
+                    return;
+
+                var stopwatch = Stopwatch.StartNew();
+                string mode;
+                string detail;
+
                 if (slot.StreamedVorbis)
                 {
                     // streaming only reads the OGG headers, no audio hardware involved
                     slot.Ready = OggStreamSoundEffect.CreateOggStreamFromFileName(slot.FilePath);
+                    mode = "stream";
+                    detail = $"{new FileInfo(slot.FilePath).Length / 1024} KB";
                 }
-                else if (slot.IsVorbis)
+                else
                 {
-                    slot.Decoded = SoundEffectVorbis.DecodeFile(slot.FilePath);
+                    // PlatformInitializePcm only allocates/copies the native RtapSpring buffer, so the
+                    // whole decode + SoundEffect creation can run here instead of on the main thread.
+                    var decoded = SoundEffectVorbis.DecodeFile(slot.FilePath);
+                    slot.Ready = SoundEffectVorbis.FromDecoded(decoded);
+                    mode = "pcm";
+                    detail = $"{decoded.Duration.TotalSeconds:F1}s, PCM {decoded.PcmLength / (1024f * 1024f):F1} MB";
                 }
-                // other formats (.wav, ...) need the audio engine, so create them on the main thread
+
+                stopwatch.Stop();
+                this.monitor.Log($"Cue audio ready: '{slot.FilePath}' ({detail}) via {mode} in {stopwatch.Elapsed.TotalMilliseconds:F1}ms", LogLevel.Trace);
             }
             finally
             {
-                decodeGate.Release();
+                gate.Release();
             }
         }
         catch (Exception ex)
@@ -286,9 +377,12 @@ internal class CustomAudioCueModificationManager : AudioCueModificationManager
         }
     }
 
-    /// <summary>Runs on the main thread: upload the decoded PCM and register the cue in the sound bank.</summary>
+    /// <summary>Runs on the main thread: register the already prepared sound effects in the sound bank.</summary>
     void AttachCue(CueLoadContext ctx)
     {
+        if (ctx.Generation != Volatile.Read(ref this.loadGeneration))
+            return;
+
         try
         {
             var sound_bank = ctx.SoundBankWrapper.GetSoundBank();
@@ -307,18 +401,16 @@ internal class CustomAudioCueModificationManager : AudioCueModificationManager
                     SoundEffect? sound_effect = slot.Ready;
                     if (sound_effect is null)
                     {
-                        if (slot.Decoded is not null)
+                        if (slot.IsVorbis)
                         {
-                            sound_effect = SoundEffectVorbis.FromDecoded(slot.Decoded);
-                            slot.Decoded = null;
+                            Game1.log.Error("Error loading sound: " + slot.FilePath, new InvalidOperationException("The OGG file was not prepared."));
+                            continue;
                         }
-                        else
-                        {
-                            sound_effect = SoundEffect.FromFile(slot.FilePath);
-                        }
+
+                        sound_effect = SoundEffect.FromFile(slot.FilePath);
                     }
 
-                    effects.Add(sound_effect!);
+                    effects.Add(sound_effect);
                 }
                 catch (Exception e)
                 {
@@ -348,7 +440,7 @@ internal class CustomAudioCueModificationManager : AudioCueModificationManager
         }
         finally
         {
-            this.Settle(ctx.Key);
+            this.Settle(ctx.Key, ctx.Generation);
         }
     }
 
@@ -389,12 +481,15 @@ internal class CustomAudioCueModificationManager : AudioCueModificationManager
                 {
                     string file_path = this.GetFilePath(modification_data.FilePaths[i]);
                     bool vorbis = Path.GetExtension(file_path).EqualsIgnoreCase(".ogg");
+                    bool use_stream = vorbis
+                        && (modification_data.StreamedVorbis
+                            || (ForceStreamNonStreamedMusicOnAndroid && IsMusicCategory(modification_data.Category)));
                     int invalid_sounds = 0;
                     try
                     {
                         SoundEffect sound_effect;
                         //.ogg file & streaming
-                        if (vorbis && modification_data.StreamedVorbis)
+                        if (use_stream)
                         {
                             sound_effect = OggStreamSoundEffect.CreateOggStreamFromFileName(file_path);
                         }
