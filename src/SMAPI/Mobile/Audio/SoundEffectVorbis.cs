@@ -1,16 +1,9 @@
 using System;
-using System.Buffers;
-using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Reflection;
-using System.Text;
-using System.Threading.Tasks;
 using HarmonyLib;
 using Microsoft.Xna.Framework.Audio;
 using NVorbis;
-using NVorbis.Contracts;
 
 namespace StardewModdingAPI.Mobile.Facade;
 
@@ -26,38 +19,81 @@ public class SoundEffectVorbis : SoundEffect
 
     static readonly FieldInfo _duration_FI = AccessTools.Field(typeof(SoundEffect), "_duration");
     static readonly MethodInfo Initialize_MI = AccessTools.Method(typeof(SoundEffect), "Initialize");
+    static readonly MethodInfo PlatformInitializePcm_MI = AccessTools.Method(typeof(SoundEffect), "PlatformInitializePcm");
+
+    const int DecodeChunkValues = 8192;
+    const int BytesPerSample = 2;
+    const int FileBufferSize = 64 * 1024;
+
+    /// <summary>Fully decoded PCM data. Decoding only touches managed memory and the file system, so it can run on a worker thread.</summary>
+    public sealed class DecodedVorbis
+    {
+        public byte[] Pcm = null!;
+        public int PcmLength;
+        public int SampleRate;
+        public AudioChannels Channels;
+        public TimeSpan Duration;
+        public int TotalSamples;
+    }
+
+    /// <summary>Decode an OGG file to raw 16-bit PCM. Safe to call off the main thread (no audio hardware access).</summary>
+    public static DecodedVorbis DecodeFile(string soundFilePath)
+    {
+        using FileStream stream = new FileStream(soundFilePath, FileMode.Open, FileAccess.Read, FileShare.Read, FileBufferSize, FileOptions.SequentialScan);
+        using VorbisReader vorbis_reader = new VorbisReader(stream, closeOnDispose: true);
+
+        int channels = Math.Max(vorbis_reader.Channels, 1);
+        int sample_rate = vorbis_reader.SampleRate;
+        long total_samples = vorbis_reader.TotalSamples;
+        TimeSpan duration = vorbis_reader.TotalTime;
+
+        int chunk_values = DecodeChunkValues * channels;
+        float[] float_buffer = new float[chunk_values];
+        short[] cast_buffer = new short[chunk_values];
+        byte[] byte_buffer = new byte[chunk_values * BytesPerSample];
+
+        int capacity = 0;
+        if (total_samples > 0 && total_samples <= int.MaxValue / (channels * BytesPerSample))
+            capacity = (int)total_samples * channels * BytesPerSample;
+
+        using MemoryStream pcm = new MemoryStream(capacity);
+        int read_samples;
+        while ((read_samples = vorbis_reader.ReadSamples(float_buffer, 0, chunk_values)) > 0)
+        {
+            OggStream.CastBuffer(float_buffer, cast_buffer, read_samples);
+            int byte_count = read_samples * BytesPerSample;
+            Buffer.BlockCopy(cast_buffer, 0, byte_buffer, 0, byte_count);
+            pcm.Write(byte_buffer, 0, byte_count);
+        }
+
+        return new DecodedVorbis
+        {
+            Pcm = pcm.GetBuffer(),
+            PcmLength = (int)pcm.Length,
+            SampleRate = sample_rate,
+            Channels = (AudioChannels)channels,
+            Duration = duration,
+            TotalSamples = (int)Math.Min(total_samples, int.MaxValue),
+        };
+    }
+
+    /// <summary>Create the audio hardware backed effect from already decoded PCM. Must run on the main thread.</summary>
+    public static SoundEffectVorbis FromDecoded(DecodedVorbis decoded)
+    {
+        var sound_effect = AccessTools.CreateInstance<SoundEffectVorbis>();
+        Initialize_MI.Invoke(sound_effect, null);
+        _duration_FI.SetValue(sound_effect, decoded.Duration);
+        PlatformInitializePcm_MI.Invoke(sound_effect, [
+            decoded.Pcm, 0, decoded.PcmLength, 16,
+            decoded.SampleRate, decoded.Channels, 0,
+            decoded.TotalSamples
+        ]);
+
+        return sound_effect;
+    }
 
     public static SoundEffectVorbis CreateFromFilePath(string soundFilePath)
     {
-        Console.WriteLine("starting load sound vorbis: " + soundFilePath);
-
-        var st = Stopwatch.StartNew();
-        using FileStream stream = new FileStream(soundFilePath, FileMode.Open);
-        var soundEffect = AccessTools.CreateInstance<SoundEffectVorbis>();
-        Initialize_MI.Invoke(soundEffect, null);
-
-        using (VorbisReader vorbis_reader = new VorbisReader(stream, closeOnDispose: true))
-        {
-
-            const int bytes_per_sample = 2;
-
-            float[] float_buffer = new float[vorbis_reader.TotalSamples * vorbis_reader.Channels];
-            short[] cast_buffer = new short[float_buffer.Length];
-            byte[] xna_buffer = new byte[float_buffer.Length * bytes_per_sample];
-            int read_samples = vorbis_reader.ReadSamples(float_buffer, 0, float_buffer.Length);
-            OggStream.CastBuffer(float_buffer, cast_buffer, read_samples);
-            Buffer.BlockCopy(cast_buffer, 0, xna_buffer, 0, read_samples * bytes_per_sample);
-            _duration_FI.SetValue(soundEffect, vorbis_reader.TotalTime);
-            var PlatformInitializePcm = AccessTools.Method(typeof(SoundEffect), "PlatformInitializePcm");
-            PlatformInitializePcm.Invoke(soundEffect, [
-                xna_buffer, 0, xna_buffer.Length, 16,
-                    vorbis_reader.SampleRate,
-                    (AudioChannels)vorbis_reader.Channels, 0,
-                    (int)vorbis_reader.TotalSamples
-            ]);
-        }
-
-        Console.WriteLine($"created SoundEffect: {soundEffect} in {st.Elapsed.TotalSeconds}s");
-        return soundEffect;
+        return FromDecoded(DecodeFile(soundFilePath));
     }
 }
