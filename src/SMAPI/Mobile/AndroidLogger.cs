@@ -16,18 +16,27 @@ public static class AndroidLogger
 
     public static void Log(object msg)
     {
+        if (!isAdbEnabled)
+            return;
+
         if (msg == null)
             msg = "";
 
-        if (isAdbEnabled)
+        try
+        {
             AndroidUtils.Log.Debug(Tag, msg.ToString());
+        }
+        catch (Exception err)
+        {
+            AndroidUtils.Log.Debug(Tag, err.Message);
+        }
     }
 
     [HarmonyPrefix]
     [HarmonyPatch(typeof(SaveGame), "LogVerbose")]
     private static void Prefix_SaveGame_LogVerbose(string message)
     {
-        Console.WriteLine("Prefix_SaveGame_LogVerbose: " + message);
+        Log("Prefix_SaveGame_LogVerbose: " + message);
     }
 }
 
