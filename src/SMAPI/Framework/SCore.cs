@@ -799,8 +799,8 @@ internal partial class SCore : IDisposable
             // Run async tasks synchronously to avoid issues due to mod events triggering
             // concurrently with game code.
 
-#if true
-            //run game loop with enumerator
+#if SMAPI_FOR_ANDROID
+            // Android: run the save loader one step per frame instead of blocking the update thread.
             if (Game1.currentLoader != null)
             {
                 AndroidSaveLoaderManager.StartLoader();
