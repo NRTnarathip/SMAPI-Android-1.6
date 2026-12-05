@@ -14,6 +14,8 @@ Branch: `sync/4.5.2` (fork อยู่บน SMAPI 4.5.2 แล้ว)
 - แยกโค้ด Android เป็น `Constants.Android.cs`, `Monitor.Android.cs`, `SCore.Android.cs`, `ModContentManager.Android.cs`
 - แยก build ออกจาก deploy, เพิ่ม `scripts/push-smapi.ps1`, อัปเดต `AGENTS.md`
 - optimize audio cue loading: ย้าย OGG decode ออกจาก main thread → attach เหลือ ~0.02–0.45ms/cue
+  และ v2: stream เพลง non-streamed อัตโนมัติ + ย้าย RtapSpring off-main → Ridgeside 38 cue
+  เหลือ ~659ms (Delighting 58.66ms → 0.04ms)
   (ดู [android-audio-cue-loading.md](android-audio-cue-loading.md))
 - ทดสอบจริง: boot title screen, โหลดเซฟ, 3 mods + Thai content pack, 0 error
 

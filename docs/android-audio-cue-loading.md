@@ -30,6 +30,21 @@ Branch: `sync/4.5.2` (fork อยู่บน SMAPI 4.5.2)
 | ForbiddenMaze_Ambient | 50.68ms | 0.45ms |
 | cue อื่น ๆ | 4–74ms | 0.01–0.08ms |
 
+### v2 — Ridgeside Village (38 เพลง `StreamedVorbis: false`)
+
+Ridgeside ตั้ง `StreamedVorbis: false` ทั้ง 38 เพลง ทำให้ยังต้อง decode PCM เต็มเพลง
+แล้วสร้าง native `RtapSpring` (`Marshal.AllocHGlobal` + copy PCM + `rtap_spring_init`)
+**บน main thread** → cue ละ ~10–60ms และกิน native memory รวม ~300–350MB
+
+ตอนนี้ `.ogg` ที่ `Category: Music` ถูก stream อัตโนมัติ (เหมือน SVE) และย้ายการสร้าง
+`SoundEffect`/RtapSpring ไป background ด้วย:
+
+| cue | ก่อน | หลัง |
+|---|---|---|
+| Delighting (RSV, 1.45MB ogg) | 58.66ms | 0.04ms |
+| cue RSV อื่น ๆ | ~10–60ms (upload) | 0.02–0.09ms |
+| รวม 38 cue | หลายวินาที + hitch ต่อเนื่อง | 659ms (header reads, background) |
+
 ---
 
 ## อาการที่เจอ
@@ -102,20 +117,24 @@ ApplyAllCueModifications()
 | งาน | รันที่ไหน | เหตุผล |
 |---|---|---|
 | อ่านไฟล์ + `VorbisReader` decode | thread pool | เป็น managed + file I/O ล้วน ไม่แตะ audio hardware |
-| `OggStreamSoundEffect.CreateOggStreamFromFileName` | thread pool | อ่านแค่ OGG header ไม่สร้าง OpenAL buffer |
-| `SoundEffect` / `PlatformInitializePcm` / `AddCue` / `SetSound` | **main thread เท่านั้น** | แตะ OpenAL/audio engine ซึ่งผูก context กับ main thread |
-| `SoundEffect.FromFile` (.wav) | **main thread เท่านั้น** | สร้าง SoundEffect จริง (แตะ OpenAL) |
+| `OggStreamSoundEffect.CreateOggStreamFromFileName` | thread pool | อ่านแค่ OGG header ไม่สร้าง buffer |
+| `SoundEffectVorbis.FromDecoded()` (`PlatformInitializePcm` → `RtapSpring`) | thread pool (ตั้งแต่ v2) | alloc/copy native buffer ของ instance เอง ไม่แตะ audio engine/OpenAL (ตรวจจาก decompile แล้ว) |
+| `CueDefinition.SetSound` / `OnModified` / `SoundBank.AddCue` | **main thread เท่านั้น** | แตะ sound bank / audio engine state |
+| `SoundEffect.FromFile` (.wav) | **main thread เท่านั้น** | สร้าง SoundEffect จริงผ่าน audio engine |
 
-> **อย่า** ย้าย `FromDecoded()`/`AddCue()` ไป background แม้จะดูเร็วกว่า
-> เพราะ OpenAL context บน Android อาจไม่ current ใน thread อื่น และอาจได้เสียงเงียบ/พังแบบไม่ throw
+> `FromDecoded()` ย้ายมา background ได้ตั้งแต่ v2 เพราะ `PlatformInitializePcm` แค่สร้าง
+> `RtapSpring` (malloc + copy + pointer init) — ถ้าเกมเวอร์ชันใหม่เปลี่ยนให้มันแตะ
+> audio engine/OpenAL ให้ย้ายกลับ main thread ทันที
 
 ### รายละเอียดที่ควรรู้
 
 - **Chunked decode**: `SoundEffectVorbis.DecodeFile()` อ่านทีละ 8,192 sample ลง buffer เล็ก ๆ
   แล้วเขียนต่อเข้า `MemoryStream` — ไม่จอง array ขนาดทั้งเพลง 3 ก้อนพร้อมกัน
 - **File I/O**: `FileStream` buffer 64KB + `FileOptions.SequentialScan`
-- **Concurrency**: `CustomAudioCueModificationManager.decodeGate` (`SemaphoreSlim(2)`)
-  จำกัดจำนวนไฟล์ที่ decode พร้อมกัน เพื่อไม่ให้ memory พุ่ง (decode 2 แทร็กยาวพร้อมกัน)
+- **Concurrency**: `decodeGate` (`SemaphoreSlim(2)`) จำกัด PCM decode พร้อมกันเพื่อไม่ให้ memory พุ่ง;
+  `streamGate` (`SemaphoreSlim(6)`) สำหรับ header read ที่เบากว่า
+- **Auto-stream Music**: `.ogg` ที่ `Category == "Music"` ใช้ streaming path แม้มอดจะตั้ง
+  `StreamedVorbis: false` (ปิดได้ด้วย `ForceStreamNonStreamedMusicOnAndroid`) — v2 ขึ้นไป
 - **นับเสร็จสิ้น**: ใช้ `settledKeys` + `settledCueCount` นับทั้งสำเร็จและล้มเหลว
   เทียบกับ `totalCueCount`; ครบแล้วจึง `StopLoggerToScreen()` และตั้ง `loadStage = Loaded`
   (เดิมเทียบ `cueLoadedDict.Count == cueModificationData.Count` ซึ่งค้างได้ถ้ามีไฟล์เสีย)
@@ -137,9 +156,72 @@ ApplyAllCueModifications()
 
 ---
 
+## v2 — Ridgeside / non-streamed music (2026-12-05)
+
+### ทำไม SVE เร็ว แต่ Ridgeside ช้า
+
+- **SVE** ตั้ง `StreamedVorbis: true` ทั้ง 37 cue → ใช้ `OggStreamSoundEffect`
+  ซึ่งอ่านแค่ OGG header ตอนโหลด (หลัง v1 ย้ายไป background แล้วจึงเร็วมาก)
+- **Ridgeside** ตั้ง `StreamedVorbis: false` ทั้ง 38 cue → ต้อง decode PCM เต็มเพลง
+  แล้วสร้าง `SoundEffect` ผ่าน `PlatformInitializePcm`
+
+ในเกม Android (`Microsoft.Xna.Framework.Audio/SoundEffect.cs` + `RTAudioProcessing/RtapSpring.cs`
+ของ decompile) `PlatformInitializePcm` ทำ:
+
+```csharp
+Spring = new RtapSpring(buffer, rtapFormat, sampleRate, blockAlignment);
+// RtapSpring: Marshal.AllocHGlobal(data.Length) + Marshal.Copy + rtap_spring_init
+```
+
+นี่คือ native copy ของ PCM ทั้งเพลง + init reverb spring — ทำงานบน main thread เดิม
+(`AttachCue`) จึงเป็นที่มาของ 58ms ต่อ cue (Delighting 1.45MB ogg → PCM หลาย MB)
+
+### สิ่งที่เปลี่ยนใน v2
+
+1. **Auto-stream เฉพาะ Category "Music"**
+   - const `ForceStreamNonStreamedMusicOnAndroid` ใน `CustomAudioCueModificationManager`
+   - `.ogg` ที่ `Category == "Music"` (case-insensitive) ใช้ streaming path แม้มอดจะตั้ง
+     `StreamedVorbis: false` — ผลคือ RSV โหลดแค่ header, ไม่ decode และไม่กิน RAM ~350MB
+   - ตั้ง const เป็น `false` เพื่อกลับไปใช้ flag ของมอดตามเดิม
+2. **แยก gate สำหรับ header read**
+   - `streamGate` = 6 (header read เบา) และ `decodeGate` = 2 (PCM decode หนัก/กิน memory)
+3. **ย้ายการสร้าง `SoundEffect` (RtapSpring) ไป background**
+   - `SoundEffectVorbis.FromDecoded()` ถูกเรียกใน `DecodeSlotAsync` ต่อจาก `DecodeFile()`
+   - ปลอดภัยเพราะ `PlatformInitializePcm` ไม่แตะ OpenAL/audio engine — แค่ alloc/copy
+     native buffer ของ instance ตัวเอง; main thread เหลือแค่ `SetSound` + `AddCue`
+4. **Alias Id ซ้ำ**
+   - ใน `ApplyAllCueModifications` สร้าง map `Id → key สุดท้าย`; key ที่ไม่ใช่ตัวสุดท้าย
+     ถูก `Settle` แล้วข้าม → ผลลัพธ์ deterministic (last-wins) และไม่ decode/upload ซ้ำ
+5. **Generation token**
+   - `loadGeneration` เพิ่มทุกครั้งที่เริ่มโหลด; `DecodeSlotAsync`/`AttachCue`/`Settle`
+     ของ generation เก่าจะถูกเพิกเฉย — กัน `Data/AudioChanges` reload ซ้อนระหว่าง decode
+6. **Logger-to-screen ref guard**
+   - reload ที่มา supersede load เดิมจะไม่เรียก `StartLoggerToScreen()` ซ้ำ
+     (เดิม counter ไม่บาลานซ์และ overlay อาจค้างในเกม)
+
+### ผลวัดจริง (POCO F3)
+
+ทดสอบด้วย Ridgeside Village เปิด, SVE ถูกปิดด้วย `.` (dot-folder) จึงมี 38 cue:
+
+- `Cue audio ready`: 38/38 เป็น `via stream` (ไม่มี `via pcm`)
+- `Audio cue loading finished: 38 cues in 659.1ms` (header reads บน background)
+- `Apply CueModify` สูงสุด 17.29ms (cue แรก, JIT/SetSound ครั้งแรก), 2.81ms, 1.02ms,
+  ที่เหลือ < 0.1ms — เทียบกับ 58.66ms ของ Delighting เดิม
+- `Prepare`/`Apply`/`Ready` ครบ 38, ไม่มี `ERROR`/`Exception`/`Error loading`/`Warn!!`
+- เกมขึ้น title screen ปกติ; native heap ~166MB (ก่อนหน้านี้มี PCM ของ 38 เพลงค้างใน RtapSpring)
+- เจอ log `Starting load cueModificationData...` สองครั้ง (Thai locale reload) —
+  generation token จัดการให้ผลลัพธ์จากชุดเก่าถูกทิ้ง ไม่ double-attach
+
+> หมายเหตุ: ยังต้องทดสอบด้วยหูว่าเพลง RSV เล่น/loop ถูกต้อง (stream path เดียวกับ SVE
+> ที่ใช้งานอยู่แล้ว) และควรลองเปิด SVE + RSV พร้อมกันอีกรอบ
+
+---
+
 ## Tuning / troubleshoot
 
-- **อยากเร็วขึ้นอีก**: เพิ่ม `decodeGate` จาก 2 เป็น 3–4
+- **อยากเร็วขึ้นอีก (music/stream)**: เพิ่ม `streamGate` จาก 6 (header reads) — ระวัง open file
+  พร้อมกันมากเกินไป
+- **อยากเร็วขึ้นอีก (non-streamed PCM)**: เพิ่ม `decodeGate` จาก 2 เป็น 3–4
   → decode เสร็จเร็วขึ้น แต่ memory ช่วงโหลดสูงขึ้น (1 แทร็กยาว ~ หลายสิบ MB)
 - **เจอ audio พัง/เงียบ**: ตรวจว่าไม่มีใครย้าย `PlatformInitializePcm` / `AddCue` / `SoundEffect.FromFile`
   ออกจาก main thread
