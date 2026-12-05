@@ -69,40 +69,40 @@
 
   <ItemGroup>
     <Reference Include="BmFont">
-      <HintPath>..\DependenciesDll\BmFont.dll</HintPath>
+      <HintPath>$(GamePath)\BmFont.dll</HintPath>
     </Reference>
     <Reference Include="Lidgren.Network">
-      <HintPath>..\DependenciesDll\Lidgren.Network.dll</HintPath>
+      <HintPath>$(GamePath)\Lidgren.Network.dll</HintPath>
     </Reference>
     <Reference Include="MonoGame.Framework">
-      <HintPath>..\DependenciesDll\MonoGame.Framework.dll</HintPath>
+      <HintPath>$(GamePath)\MonoGame.Framework.dll</HintPath>
     </Reference>
     <Reference Include="MonoMod.Backports">
-      <HintPath>..\DependenciesDll\MonoMod.Backports.dll</HintPath>
+      <HintPath>..\ReferenceAssemblies\MonoMod\MonoMod.Backports.dll</HintPath>
     </Reference>
     <Reference Include="MonoMod.Core">
-      <HintPath>..\DependenciesDll\MonoMod.Core.dll</HintPath>
+      <HintPath>..\ReferenceAssemblies\MonoMod\MonoMod.Core.dll</HintPath>
     </Reference>
     <Reference Include="MonoMod.Iced">
-      <HintPath>..\DependenciesDll\MonoMod.Iced.dll</HintPath>
+      <HintPath>..\ReferenceAssemblies\MonoMod\MonoMod.Iced.dll</HintPath>
     </Reference>
     <Reference Include="MonoMod.ILHelpers">
-      <HintPath>..\DependenciesDll\MonoMod.ILHelpers.dll</HintPath>
+      <HintPath>..\ReferenceAssemblies\MonoMod\MonoMod.ILHelpers.dll</HintPath>
     </Reference>
     <Reference Include="MonoMod.RuntimeDetour">
-      <HintPath>..\DependenciesDll\MonoMod.RuntimeDetour.dll</HintPath>
+      <HintPath>..\ReferenceAssemblies\MonoMod\MonoMod.RuntimeDetour.dll</HintPath>
     </Reference>
     <Reference Include="MonoMod.Utils">
-      <HintPath>..\DependenciesDll\MonoMod.Utils.dll</HintPath>
+      <HintPath>..\ReferenceAssemblies\MonoMod\MonoMod.Utils.dll</HintPath>
     </Reference>
     <Reference Include="StardewValley">
-      <HintPath>..\DependenciesDll\StardewValley.dll</HintPath>
+      <HintPath>$(GamePath)\StardewValley.dll</HintPath>
     </Reference>
     <Reference Include="StardewValley.GameData">
-      <HintPath>..\DependenciesDll\StardewValley.GameData.dll</HintPath>
+      <HintPath>$(GamePath)\StardewValley.GameData.dll</HintPath>
     </Reference>
     <Reference Include="xTile">
-      <HintPath>..\DependenciesDll\xTile.dll</HintPath>
+      <HintPath>$(GamePath)\xTile.dll</HintPath>
     </Reference>
   </ItemGroup>
 

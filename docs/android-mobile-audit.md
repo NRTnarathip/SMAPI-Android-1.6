@@ -26,7 +26,7 @@ Branch: `sync/4.5.2` (fork อยู่บน SMAPI 4.5.2 แล้ว)
 ```powershell
 # build
 dotnet build src/SMAPI/SMAPI.csproj -c "Android Release" -p:Platform=ARM64 `
-  -p:GamePath="$PWD\src\DependenciesDll" -p:CopyToGameFolder=false
+  -p:GamePath="$PWD\src\ReferenceAssemblies\Game" -p:CopyToGameFolder=false
 # deploy DLL
 .\scripts\push-smapi.ps1 -StopApp
 ```

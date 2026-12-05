@@ -37,12 +37,12 @@ src/SMAPI.Web/Properties/ServiceDependencies
 
 # macOS
 .DS_Store
-src/DependenciesDll/Lidgren.Network.dll
-src/DependenciesDll/MonoGame.Framework.dll
-src/DependenciesDll/StardewValley.dll
-src/DependenciesDll/StardewValley.GameData.dll
-src/DependenciesDll/xTile.dll
-src/DependenciesDll/BmFont.dll
+src/ReferenceAssemblies/Game/Lidgren.Network.dll
+src/ReferenceAssemblies/Game/MonoGame.Framework.dll
+src/ReferenceAssemblies/Game/StardewValley.dll
+src/ReferenceAssemblies/Game/StardewValley.GameData.dll
+src/ReferenceAssemblies/Game/xTile.dll
+src/ReferenceAssemblies/Game/BmFont.dll
 
 # Android
 src/SMAPI.Tests

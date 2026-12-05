@@ -12,7 +12,7 @@ Fork ของ [Pathoschild/SMAPI](https://github.com/Pathoschild/SMAPI) ที�
 - Target: **`net9.0-android35.0`, ARM64, 64-bit เท่านั้น** — อย่าเปลี่ยน TFM, platform หรือเพิ่ม 32-bit
 - ต้อง build ด้วย config ที่ define `SMAPI_FOR_ANDROID`: **`Android Debug` หรือ `Android Release`**
   (config `Debug`/`Release` เปล่า ๆ ไม่ define แล้วจะได้ PC build)
-- อย่าแตะ `src/DependenciesDll/`, `build/0Harmony.dll`, `SharedLibs` ของ launcher — เป็น binary ที่ pin ไว้
+- อย่าแตะ `src/ReferenceAssemblies/`, `build/0Harmony.dll`, `SharedLibs` ของ launcher — เป็น binary ที่ pin ไว้
 - อย่าใช้ Visual Studio debug / hot reload / `dotnet watch` กับงานนี้
 - ห้าม commit/push เว้นแต่ผู้ใช้สั่ง
 - ห้ามลบ/ล้างข้อมูลบนเครื่อง (`pm clear`, `rm -rf Mods`, `rm -rf Saves`) เว้นแต่สั่งชัดเจน
@@ -27,7 +27,7 @@ Fork ของ [Pathoschild/SMAPI](https://github.com/Pathoschild/SMAPI) ที�
 | SMAPI runtime | `src/SMAPI/` |
 | Toolkit | `src/SMAPI.Toolkit/` |
 | Shared internal | `src/SMAPI.Internal/` |
-| Game DLL อ้างอิง | `src/DependenciesDll/` |
+| Reference assemblies | `src/ReferenceAssemblies/` — `MonoMod/` pin ใน git, `Game/` เป็น fallback (gitignore) |
 | Android-only code | `src/SMAPI/Mobile/` +ไฟล์ `*.Android.cs` |
 | Packer (สร้าง zip) | `src/PackSMAPIZip/` |
 | Solution หลัก | `src/SMAPI-Android.slnx` |
@@ -57,7 +57,7 @@ Fork ของ [Pathoschild/SMAPI](https://github.com/Pathoschild/SMAPI) ที�
 5. **ไฟล์ใหม่** ต้อง compile ทั้ง build ปกติ; ถ้า Android-only ให้ครอบ `#if SMAPI_FOR_ANDROID`
 6. **ห้าม** syntax ที่ compiler รุ่นนี้ไม่รองรับ เช่น `field` keyword (C#14) กับ SDK 9
 7. **ห้าม** commit build output/binary ที่ generate ขึ้น: `bin/`, `obj/`,
-   `src/DependenciesDll/smapi-internal/` (build ด้วย `-p:CopyToGameFolder=false`)
+   `src/ReferenceAssemblies/Game/smapi-internal/` (build ด้วย `-p:CopyToGameFolder=false`)
 8. **ก่อน commit ตรวจ 3 อย่าง**
    - `git diff <upstream-tag> -- <ไฟล์ที่แก้>` มีเฉพาะส่วนที่จำเป็นจริง
    - ไฟล์ upstream ที่แตะมี delta น้อย (เกิน ~10 บรรทัดให้ย้ายไปไฟล์ Android แทน)
@@ -75,15 +75,15 @@ Fork ของ [Pathoschild/SMAPI](https://github.com/Pathoschild/SMAPI) ที�
 cd "C:\Users\narat\Desktop\Stardew Valley Android\SMAPI-Android-1.6"
 dotnet build src/SMAPI/SMAPI.csproj -t:Compile `
   -c "Android Release" -p:Platform=ARM64 `
-  -p:GamePath="$PWD\src\DependenciesDll" -p:CopyToGameFolder=false --nologo
+  -p:GamePath="$PWD\src\ReferenceAssemblies\Game" -p:CopyToGameFolder=false --nologo
 ```
 
 - เกณฑ์ผ่าน: `0 Error(s)`
 - `-t:Compile` เร็วที่สุดและไม่แตะเครื่อง (ใช้เช็กโค้ด)
 - `GamePath`/`CopyToGameFolder` มี default ใน `Directory.Build.props` แล้ว
-  (`GamePath` = `..\Assemblies-1.6.15.3` ถ้ามี ไม่งั้น `src\DependenciesDll`; `CopyToGameFolder=false`)
+  (`GamePath` = `..\Assemblies-1.6.15.3` ถ้ามี ไม่งั้น `src\ReferenceAssemblies\Game`; `CopyToGameFolder=false`)
   — `-p:GamePath=`/`-p:CopyToGameFolder=` ใส่หรือไม่ใส่ก็ได้ ใช้เมื่อต้องการ override
-- ถ้าใช้ Git Bash ให้เปลี่ยน `$PWD\src\DependenciesDll` เป็น `"$(pwd)/src/DependenciesDll"`
+- ถ้าใช้ Git Bash ให้เปลี่ยน `$PWD\src\ReferenceAssemblies\Game` เป็น `"$(pwd)/src/ReferenceAssemblies/Game"`
 - build **ไม่ deploy ลงเครื่อง** — แยกขั้นตอน deploy/test ไปใช้ Skill ด้านล่าง
 
 ### Build เต็ม (ได้ DLL พร้อม push)
@@ -91,13 +91,13 @@ dotnet build src/SMAPI/SMAPI.csproj -t:Compile `
 ```powershell
 dotnet build src/SMAPI/SMAPI.csproj `
   -c "Android Release" -p:Platform=ARM64 `
-  -p:GamePath="$PWD\src\DependenciesDll" -p:CopyToGameFolder=false --nologo
+  -p:GamePath="$PWD\src\ReferenceAssemblies\Game" -p:CopyToGameFolder=false --nologo
 ```
 
 - auto-detect game path ไม่ต้องพึ่งแล้ว: default มาจาก `Directory.Build.props`
-  (`..\Assemblies-1.6.15.3` ถ้ามี ไม่งั้น `src\DependenciesDll`); override ด้วย `-p:GamePath=...` ได้
+  (`..\Assemblies-1.6.15.3` ถ้ามี ไม่งั้น `src\ReferenceAssemblies\Game`); override ด้วย `-p:GamePath=...` ได้
 - `Directory.Build.props` ตั้ง `CopyToGameFolder=false` ไว้แล้ว: กัน `deploy-local-smapi.targets`
-  copy build output ทับ `src/DependenciesDll/smapi-internal/` (ทำให้ git dirty)
+  copy build output ทับ `src/ReferenceAssemblies/Game/smapi-internal/` (ทำให้ git dirty)
 - Output: `src/SMAPI/bin/Arm64/Android Release/StardewModdingAPI.dll`
 - ไม่มี post-build deploy แล้ว: build ต้องไม่พึ่งเครื่อง/adb. การติดตั้ง+ทดสอบอยู่ใน § Skill ถัดไป
 
@@ -272,7 +272,7 @@ git merge <version>         # เช่น 4.5.2
    (`ModFolder.Directory`, `AssetInfo.NameWithoutLocale`, `Monitor.IsVerbose`)
 3. Compile:
    ```powershell
-   dotnet build src/SMAPI/SMAPI.csproj -t:Compile -c "Android Release" -p:Platform=ARM64 -p:GamePath="$PWD\src\DependenciesDll"
+   dotnet build src/SMAPI/SMAPI.csproj -t:Compile -c "Android Release" -p:Platform=ARM64 -p:GamePath="$PWD\src\ReferenceAssemblies\Game"
    ```
 4. Dry-run merge ซ้ำ ต้องไม่มี conflict:
    ```bash
@@ -297,7 +297,7 @@ git merge <version>         # เช่น 4.5.2
 
 ## Known pitfalls
 
-- **`GamePath` auto-detect ล้ม** → ใส่ `-p:GamePath="$PWD\src\DependenciesDll"`
+- **`GamePath` auto-detect ล้ม** → ใส่ `-p:GamePath="$PWD\src\ReferenceAssemblies\Game"`
 - **build แล้วไม่มีอะไรลงเครื่อง** → ถูกต้อง: deploy ต้องเรียก `scripts/push-smapi.ps1` + Start App/Play Game เอง
 - **`scripts/push-smapi.ps1` ฟ้อง no device** → ต่อ USB/เปิด adb ก่อน; ตรวจด้วย `adb devices`
 - **build เต็มแล้วไฟล์ถูก lock** → ปิด Visual Studio ก่อน หรือใช้ `-t:Compile`

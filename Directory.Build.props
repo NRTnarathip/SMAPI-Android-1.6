@@ -6,7 +6,7 @@
   -->
   <PropertyGroup Condition="'$(GamePath)' == ''">
     <GamePath Condition="Exists('$(MSBuildThisFileDirectory)..\Assemblies-1.6.15.3')">$(MSBuildThisFileDirectory)..\Assemblies-1.6.15.3</GamePath>
-    <GamePath Condition="'$(GamePath)' == '' AND Exists('$(MSBuildThisFileDirectory)src\DependenciesDll')">$(MSBuildThisFileDirectory)src\DependenciesDll</GamePath>
+    <GamePath Condition="'$(GamePath)' == '' AND Exists('$(MSBuildThisFileDirectory)src\ReferenceAssemblies\Game')">$(MSBuildThisFileDirectory)src\ReferenceAssemblies\Game</GamePath>
   </PropertyGroup>
 
   <!-- Build and device deploy are separate; never copy build output into the game folder. -->
