@@ -30,6 +30,7 @@ Fork ของ [Pathoschild/SMAPI](https://github.com/Pathoschild/SMAPI) ที�
 | Game DLL อ้างอิง | `src/DependenciesDll/` |
 | Android-only code | `src/SMAPI/Mobile/` +ไฟล์ `*.Android.cs` |
 | Packer (สร้าง zip) | `src/PackSMAPIZip/` |
+| Solution หลัก | `src/SMAPI-Android.slnx` |
 | Build output | `src/SMAPI/bin/Arm64/Android Release/` |
 | Launcher + docs | `../SMAPI-Android-Launcher/` |
 
@@ -79,7 +80,9 @@ dotnet build src/SMAPI/SMAPI.csproj -t:Compile `
 
 - เกณฑ์ผ่าน: `0 Error(s)`
 - `-t:Compile` เร็วที่สุดและไม่แตะเครื่อง (ใช้เช็กโค้ด)
-- `-p:CopyToGameFolder=false` กัน MSBuild copy DLL ที่เพิ่ง build ทับ `src/DependenciesDll/smapi-internal/`
+- `GamePath`/`CopyToGameFolder` มี default ใน `Directory.Build.props` แล้ว
+  (`GamePath` = `..\Assemblies-1.6.15.3` ถ้ามี ไม่งั้น `src\DependenciesDll`; `CopyToGameFolder=false`)
+  — `-p:GamePath=`/`-p:CopyToGameFolder=` ใส่หรือไม่ใส่ก็ได้ ใช้เมื่อต้องการ override
 - ถ้าใช้ Git Bash ให้เปลี่ยน `$PWD\src\DependenciesDll` เป็น `"$(pwd)/src/DependenciesDll"`
 - build **ไม่ deploy ลงเครื่อง** — แยกขั้นตอน deploy/test ไปใช้ Skill ด้านล่าง
 
@@ -91,9 +94,10 @@ dotnet build src/SMAPI/SMAPI.csproj `
   -p:GamePath="$PWD\src\DependenciesDll" -p:CopyToGameFolder=false --nologo
 ```
 
-- ถ้า auto-detect game path ล้ม ให้ส่ง `-p:GamePath=...` ตามด้านบนเสมอ
-- `-p:CopyToGameFolder=false` จำเป็น: ถ้าไม่ใส่ `deploy-local-smapi.targets` จะ copy
-  `SMAPI.Toolkit*.dll` ที่เพิ่ง build ทับไฟล์ใน `src/DependenciesDll/smapi-internal/` (ทำให้ git dirty)
+- auto-detect game path ไม่ต้องพึ่งแล้ว: default มาจาก `Directory.Build.props`
+  (`..\Assemblies-1.6.15.3` ถ้ามี ไม่งั้น `src\DependenciesDll`); override ด้วย `-p:GamePath=...` ได้
+- `Directory.Build.props` ตั้ง `CopyToGameFolder=false` ไว้แล้ว: กัน `deploy-local-smapi.targets`
+  copy build output ทับ `src/DependenciesDll/smapi-internal/` (ทำให้ git dirty)
 - Output: `src/SMAPI/bin/Arm64/Android Release/StardewModdingAPI.dll`
 - ไม่มี post-build deploy แล้ว: build ต้องไม่พึ่งเครื่อง/adb. การติดตั้ง+ทดสอบอยู่ใน § Skill ถัดไป
 
@@ -258,7 +262,8 @@ git merge <version>         # เช่น 4.5.2
 | `ColorfulConsoleWriter.cs`, `build/deploy-local-smapi.targets` | upstream (ของ Android ไม่จำเป็น) |
 | `ColorSchemeConfig.cs` | upstream ลบทิ้ง → ลบตาม |
 | Project ที่ fork ลบไว้ (Installer/ConsoleCommands/Tests/Web/SaveBackup) | `git rm` |
-| `SMAPI.sln` | เก็บของ fork (upstream เปลี่ยนเป็น `.slnx`; ปล่อย `.slnx` ไว้ ไม่ต้องใช้) |
+| `SMAPI.sln` | ห้ามเอากลับมา — fork ใช้ `src/SMAPI-Android.slnx` เป็น solution หลัก |
+| `SMAPI.slnx` (upstream) | ปล่อยไฟล์ไว้ ไม่ต้องใช้ (fork ใช้ `SMAPI-Android.slnx`) |
 
 ### หลัง merge
 

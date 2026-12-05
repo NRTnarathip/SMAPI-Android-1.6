@@ -23,7 +23,8 @@ repo. It imports the other MSBuild files as needed.
     <!--set platform-->
     <DefineConstants Condition="$(OS) == 'Windows_NT' And '$(Configuration)' != 'Android Release'">$(DefineConstants);SMAPI_FOR_WINDOWS</DefineConstants>
     <DefineConstants Condition=" '$(Configuration)' == 'Android Release'">$(DefineConstants);SMAPI_FOR_ANDROID</DefineConstants>
-    <CopyToGameFolder>true</CopyToGameFolder>
+    <!-- Android fork: let Directory.Build.props disable local deploy by default. -->
+    <CopyToGameFolder Condition="'$(CopyToGameFolder)' == ''">true</CopyToGameFolder>
 
 
     <!-- allow mods to be compiled as AnyCPU for compatibility with older platforms -->

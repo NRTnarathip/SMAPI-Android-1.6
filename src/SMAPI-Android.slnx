@@ -1,0 +1,22 @@
+<Solution>
+  <Configurations>
+    <BuildType Name="Debug" />
+    <BuildType Name="Release" />
+    <BuildType Name="Android Debug" />
+    <BuildType Name="Android Release" />
+    <Platform Name="Any CPU" />
+    <Platform Name="ARM64" />
+  </Configurations>
+  <Folder Name="/Internal/">
+    <Project Path="SMAPI.Internal/SMAPI.Internal.shproj" />
+  </Folder>
+  <Folder Name="/Build/">
+    <Project Path="PackSMAPIZip/PackSMAPIZip.csproj">
+      <BuildType Solution="Android Debug|*" Project="Debug" />
+      <BuildType Solution="Android Release|*" Project="Release" />
+    </Project>
+  </Folder>
+  <Project Path="SMAPI/SMAPI.csproj" />
+  <Project Path="SMAPI.Toolkit/SMAPI.Toolkit.csproj" />
+  <Project Path="SMAPI.Toolkit.CoreInterfaces/SMAPI.Toolkit.CoreInterfaces.csproj" />
+</Solution>
