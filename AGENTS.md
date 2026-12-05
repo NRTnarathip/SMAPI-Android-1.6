@@ -99,7 +99,7 @@ dotnet build src/SMAPI/SMAPI.csproj `
 - `Directory.Build.props` ตั้ง `CopyToGameFolder=false` ไว้แล้ว: กัน `deploy-local-smapi.targets`
   copy build output ทับ `src/ReferenceAssemblies/Game/smapi-internal/` (ทำให้ git dirty)
 - Output: `src/SMAPI/bin/Arm64/Android Release/StardewModdingAPI.dll`
-- ไม่มี post-build deploy แล้ว: build ต้องไม่พึ่งเครื่อง/adb. การติดตั้ง+ทดสอบอยู่ใน § Skill ถัดไป
+- CLI build ไม่ deploy (ไม่พึ่งเครื่อง/adb); Visual Studio จะ auto deploy หลัง build — ดู § Skill: Deploy
 
 ### Pack zip สำหรับแจก/ติดตั้งผ่าน launcher
 
@@ -118,7 +118,14 @@ cd src/PackSMAPIZip/bin/Release/net8.0
 
 ## Skill: Deploy + test บนเครื่อง (ลำดับมาตรฐาน)
 
-Build กับ deploy แยกกัน — build ต้องไม่พึ่งเครื่อง/adb
+Build กับ deploy แยกกัน — CLI build ต้องไม่พึ่งเครื่อง/adb
+
+ใน Visual Studio: target `AndroidDeployAndPlay` (`Directory.Build.targets`) รัน `AfterTargets="Build"`
+เฉพาะ project SMAPI + config Android Debug/Release — เรียก
+`push-smapi.ps1 -StopApp -PlayGame` ให้เอง (push DLL → เปิด launcher → สั่ง `MCP_PlayGame`)
+เช่นกด Shift+F6 แล้วเกมขึ้นเลย. ปิดด้วย `-p:AutoDeployToDevice=false`; CLI ไม่ auto deploy
+เว้นสั่ง `-p:AutoDeployToDevice=true` (target ใช้ `IgnoreExitCode` — เครื่องไม่ต่อก็ไม่ทำให้ build fail)
+
 ทุกครั้งที่ทดสอบให้ทำ 4 ขั้นนี้ตามลำดับ ห้ามข้าม:
 
 1. **Stop App** — ปิด launcher ก่อน กัน DLL ค้างใน process
@@ -130,6 +137,7 @@ Build กับ deploy แยกกัน — build ต้องไม่พึ�
    ```powershell
    .\scripts\push-smapi.ps1                 # -Configuration, -Platform, -PackageName, -Adb
    .\scripts\push-smapi.ps1 -StopApp        # ให้ script force-stop เอง
+   .\scripts\push-smapi.ps1 -StopApp -PlayGame  # push + เปิด launcher + สั่ง Play Game
    ```
    (ถ้าไม่ใช้ script: `adb push "src/SMAPI/bin/Arm64/Android Release/StardewModdingAPI.dll" "/storage/emulated/0/Android/data/abc.smapi.gameloader/files/Stardew Assemblies/StardewModdingAPI.dll"` — Git Bash ต้องมี `MSYS_NO_PATHCONV=1` และ quote path)
 3. **Start App** — เปิด launcher

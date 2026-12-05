@@ -1,0 +1,19 @@
+<Project>
+  <!--
+    Android fork: after building SMAPI inside Visual Studio, push the DLL to the
+    connected device, restart the launcher, and trigger Play Game (Shift+F6 -> play).
+
+    Only runs inside Visual Studio; CLI/CI builds stay device-independent.
+    Opt out in VS with -p:AutoDeployToDevice=false, opt in from CLI with
+    -p:AutoDeployToDevice=true.
+  -->
+  <PropertyGroup>
+    <AutoDeployToDevice Condition="'$(AutoDeployToDevice)' == ''">$(BuildingInsideVisualStudio)</AutoDeployToDevice>
+  </PropertyGroup>
+
+  <Target Name="AndroidDeployAndPlay" AfterTargets="Build"
+          Condition="'$(MSBuildProjectName)' == 'SMAPI' AND '$(AutoDeployToDevice)' == 'true' AND '$(DesignTimeBuild)' != 'true' AND ('$(Configuration)' == 'Android Release' OR '$(Configuration)' == 'Android Debug') AND Exists('$(TargetPath)')">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)scripts\push-smapi.ps1&quot; -DllPath &quot;$(TargetPath)&quot; -StopApp -PlayGame"
+          IgnoreExitCode="true" />
+  </Target>
+</Project>
