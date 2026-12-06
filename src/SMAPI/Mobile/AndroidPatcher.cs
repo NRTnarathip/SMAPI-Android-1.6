@@ -26,6 +26,9 @@ internal static class AndroidPatcher
             harmony = new Harmony(nameof(AndroidPatcher));
 
             VersionInfoMenu.Init();
+
+            // Android: let the ADB shell push SMAPI console commands into the running game.
+            Adb.SmapiAdbBridge.Initialize();
         }
         catch (Exception ex)
         {

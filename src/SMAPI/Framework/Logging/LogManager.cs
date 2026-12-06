@@ -129,6 +129,11 @@ internal class LogManager : IDisposable
         commandManager
             .Add(new HelpCommand(commandManager), this.Monitor)
             .Add(new HarmonySummaryCommand(), this.Monitor)
+#if SMAPI_FOR_ANDROID
+            // Android: test commands to stream an .ogg through the custom vorbis pipeline.
+            .Add(new StardewModdingAPI.Mobile.Commands.PlayOggCommand(), this.Monitor)
+            .Add(new StardewModdingAPI.Mobile.Commands.StopOggCommand(), this.Monitor)
+#endif
             .Add(new ReloadI18nCommand(reloadTranslations), this.Monitor);
 
         // start handling command line input

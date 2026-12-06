@@ -46,6 +46,18 @@ public class OggStreamSoundEffect : SoundEffect
         return ogg;
     }
 
+    /// <summary>The OGG file this stream reads from.</summary>
+    public string FileName => this.OggFileName;
+
+    /// <summary>The total playback length of the OGG file.</summary>
+    public TimeSpan StreamDuration => this.SampleRate > 0 ? TimeSpan.FromSeconds((double)this.TotalSamplesPerChannel / this.SampleRate) : TimeSpan.Zero;
+
+    /// <summary>The sample rate in Hz.</summary>
+    public int SampleRateHz => this.SampleRate;
+
+    /// <summary>Whether the file is mono (instead of stereo).</summary>
+    public bool IsMono => this.Channels == AudioChannels.Mono;
+
     public override SoundEffectInstance GetPooledInstance(bool forXAct)
     {
         DynamicSoundEffectInstance sound = new DynamicSoundEffectInstance(this.SampleRate, this.Channels);

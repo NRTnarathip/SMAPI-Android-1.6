@@ -231,6 +231,35 @@ Play Game จะ return `starting_game` ทันที แต่เกมโห
 ทำตาม `../SMAPI-Android-Launcher/Launcher/AGENTS.md` §5: ใช้ `ref` จาก
 `mobile_list_elements_on_screen` ไม่เดาพิกัด, screenshot ยืนยันทุก action
 
+### 7) ทดสอบเสียง OGG (`play_ogg` / `stop_ogg` + ADB bridge)
+
+คำสั่งสำหรับตรวจ vorbis streaming ผ่าน `OggStreamSoundEffect` (เล่น `.ogg` ตรง ๆ):
+
+```
+play_ogg "<path หรือ cue id>" [loop]   # เช่น play_ogg FallInRidgeside
+play_ogg list                          # ดู cue .ogg ที่โหลดจาก Data/AudioChanges
+stop_ogg                               # หยุดเสียงที่ play_ogg เล่นล่าสุด
+```
+
+`play_ogg` รับได้ทั้ง absolute path หรือ Id ของ cue ที่มอดลงทะเบียน (เช่น Ridgeside/SVE)
+และจะหยุดเพลง title ก่อนเพื่อให้ได้ยินชัด — คลาสกลางอยู่ที่
+`src/SMAPI/Mobile/Audio/OggPlaybackSession.cs`
+
+**ADB bridge** — ส่งคำสั่ง SMAPI เข้าเกมที่รันอยู่จาก shell โดยไม่ต้องพิมพ์ในเกม:
+
+```bash
+./scripts/smapi-adb.sh "play_ogg FallInRidgeside"
+./scripts/smapi-adb.sh stop_ogg
+./scripts/smapi-adb.sh clear
+```
+
+หรือ PowerShell: `.\scripts\smapi-adb.ps1 "play_ogg FallInRidgeside"`
+
+กลไก: `SmapiAdbBridge` poll ไฟล์ `.../files/adb-commands.txt` ทุก ~100ms แล้วส่งแต่ละบรรทัด
+เข้า console queue (ใช้ได้กับทุกคำสั่ง SMAPI ไม่ใช่แค่เสียง) — ใช้ไฟล์แทน `BroadcastReceiver`
+เพราะ SMAPI เป็น DLL ที่โหลดตอน runtime จึงไม่มี Java peer ของ receiver ใน APK
+คำสั่งที่มี `SMAPIAdb command ` นำหน้าจะถูกตัด prefix ให้อัตโนมัติ
+
 ---
 
 ## Path บนเครื่อง (package `abc.smapi.gameloader`)
